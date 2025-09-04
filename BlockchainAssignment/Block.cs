@@ -1,11 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace BlockchainAssignment
 {
@@ -14,14 +13,19 @@ namespace BlockchainAssignment
         public int Index { get; private set; }
         public DateTime Timestamp { get; private set; }
         public string PreviousHash { get; private set; }
-        public string Hash { get; private set; }
+        public string Hash { get; set; }
         public List<Transaction> Transactions { get; private set; }
         public float Reward { get; set; }
         public int Nonce { get; private set; }
         public int Difficulty { get; private set; }
         public string MerkleRoot { get; private set; }
 
-        public Block(int index, DateTime timestamp, string previousHash, List<Transaction> transactions, int difficulty, int threadCount)
+        public double MiningTime { get; private set; }
+        public int ThreadCountUsed { get; private set; }
+
+        public string BenchmarkSummary { get; set; }
+
+        public Block(int index, DateTime timestamp, string previousHash, List<Transaction> transactions, int difficulty, int threadCount = 1)
         {
             Index = index;
             Timestamp = timestamp;
@@ -30,13 +34,14 @@ namespace BlockchainAssignment
             Difficulty = difficulty;
             MerkleRoot = ComputeMerkleRoot();
             Nonce = 0;
-
-            Hash = threadCount > 1 ? MineParallel(threadCount) : MineSingleThread();
+            ThreadCountUsed = threadCount;
         }
 
         public string ComputeHashWithNonce(int nonce)
         {
-            string raw = Index + Timestamp.ToString() + PreviousHash + JsonConvert.SerializeObject(Transactions) + nonce + MerkleRoot;
+            string raw = Index + Timestamp.ToString() + PreviousHash +
+                         JsonConvert.SerializeObject(Transactions) + nonce + MerkleRoot;
+
             using (SHA256 sha = SHA256.Create())
             {
                 byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
@@ -49,62 +54,36 @@ namespace BlockchainAssignment
             return ComputeHashWithNonce(Nonce);
         }
 
-        // ✅ Multithreaded mining with Volatile read/write
-        public string MineParallel(int threadCount)
-        {
-            string target = new string('0', Difficulty);
-            string result = null;
-            object lockObject = new object();
-            bool found = false;
-
-            Task[] tasks = new Task[threadCount];
-
-            for (int t = 0; t < threadCount; t++)
-            {
-                int threadOffset = t;
-                tasks[t] = Task.Run(() =>
-                {
-                    int nonceCandidate = threadOffset;
-                    while (!Volatile.Read(ref found))
-                    {
-                        string hashAttempt = ComputeHashWithNonce(nonceCandidate);
-                        if (hashAttempt.StartsWith(target))
-                        {
-                            lock (lockObject)
-                            {
-                                if (!found)
-                                {
-                                    Volatile.Write(ref found, true);
-                                    Nonce = nonceCandidate;
-                                    result = hashAttempt;
-                                }
-                            }
-                        }
-                        nonceCandidate += threadCount;
-                    }
-                });
-            }
-
-            Task.WaitAll(tasks);
-            return result;
-        }
-
-        // ✅ Single-threaded mining
+        // Single-threaded mining only (Task 2)
         public string MineSingleThread()
         {
             string target = new string('0', Difficulty);
-            int nonceCandidate = 0;
+            int nonce = 0;
 
             while (true)
             {
-                string hashAttempt = ComputeHashWithNonce(nonceCandidate);
+                string hashAttempt = ComputeHashWithNonce(nonce);
                 if (hashAttempt.StartsWith(target))
                 {
-                    Nonce = nonceCandidate;
+                    Nonce = nonce;
                     return hashAttempt;
                 }
-                nonceCandidate++;
+                nonce++;
             }
+        }
+
+        // Wrapper for timing single-thread mining
+        public double MineAndTime(int threadCount)
+        {
+            var sw = Stopwatch.StartNew();
+
+            // Only time PoW mining
+            this.Hash = MineSingleThread();
+
+            sw.Stop();
+            MiningTime = sw.Elapsed.TotalSeconds;
+            ThreadCountUsed = threadCount;
+            return MiningTime;
         }
 
         private string ComputeMerkleRoot()
@@ -120,6 +99,7 @@ namespace BlockchainAssignment
                     hashes.Add(hashes.Last());
 
                 List<string> newHashes = new List<string>();
+
                 for (int i = 0; i < hashes.Count; i += 2)
                 {
                     string combined = hashes[i] + hashes[i + 1];

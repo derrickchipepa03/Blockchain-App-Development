@@ -1,6 +1,4 @@
-﻿// BlockchainApp.Designer.cs (Fully Updated with checkBoxPoS and fixes)
-
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -24,7 +22,7 @@ namespace BlockchainAssignment
         private Label labelStrategy;
 
         private RichTextBox richTextBox1;
-        private CheckBox checkBoxPoS; // NEW
+        private CheckBox checkBoxPoS;
 
         protected override void Dispose(bool disposing)
         {
@@ -38,21 +36,22 @@ namespace BlockchainAssignment
             this.components = new System.ComponentModel.Container();
             this.SuspendLayout();
 
-            this.ClientSize = new Size(1000, 750);
+            this.ClientSize = new Size(1000, 770); // Increased height
             this.Text = "Blockchain Wallet App";
             this.BackColor = Color.LightSteelBlue;
 
+            // Output console - increased height
             richTextBox1 = new RichTextBox
             {
                 Location = new Point(20, 20),
-                Size = new Size(940, 280),
+                Size = new Size(940, 400), // Increased from 280
                 BackColor = Color.Black,
                 ForeColor = Color.White,
                 Font = new Font("Consolas", 10),
                 ReadOnly = true
             };
 
-            int offsetY = 310;
+            int offsetY = 430; // Moved everything down from 310
 
             buttonPrintBlock = CreateButton("Print Block", 20, offsetY, ButtonPrintBlock_Click);
             numericUpDownBlock = new NumericUpDown
@@ -103,7 +102,7 @@ namespace BlockchainAssignment
             comboBoxStrategy.Items.AddRange(new string[] { "Greedy", "Altruistic", "Random", "Address Preference" });
             comboBoxStrategy.SelectedIndex = 0;
 
-            checkBoxPoS = new CheckBox // NEW
+            checkBoxPoS = new CheckBox
             {
                 Text = "Use Proof-of-Stake",
                 Location = new Point(370, offsetY + 240),
@@ -131,9 +130,10 @@ namespace BlockchainAssignment
                 labelBalanceAddr, textBoxAddress,
                 labelAmount, textBoxAmount,
                 labelFee, textBoxFee,
-                comboBoxStrategy, checkBoxPoS, // INCLUDE checkBoxPoS
-                buttonGenerateWallet, buttonTestSignature, buttonCheckBalance,
-                buttonFullValidation, buttonValidate, buttonGenerate, buttonAddTransaction
+                comboBoxStrategy, checkBoxPoS,
+                buttonGenerateWallet, buttonTestSignature,
+                buttonCheckBalance, buttonFullValidation,
+                buttonValidate, buttonGenerate, buttonAddTransaction
             });
 
             this.ResumeLayout(false);

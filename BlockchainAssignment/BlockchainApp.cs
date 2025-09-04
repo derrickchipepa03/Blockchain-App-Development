@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Windows.Forms;
+using System.Collections.Generic;
 
 namespace BlockchainAssignment
 {
@@ -12,6 +13,7 @@ namespace BlockchainAssignment
         {
             InitializeComponent();
             blockchain = new Blockchain();
+            richTextBox1.Text = "New Blockchain Initialised!\n";
             comboBoxStrategy.SelectedIndex = 0;
         }
 
@@ -35,11 +37,12 @@ namespace BlockchainAssignment
                 Wallet wallet = new Wallet();
                 string signature = wallet.CreateSignature(data, privateKey);
                 bool valid = Wallet.ValidateSignature(senderAddress, data, signature);
-                MessageBox.Show(valid ? "✅ Signature VALID" : "❌ Signature INVALID");
+
+                richTextBox1.Text = valid ? "✅ Keys are valid\n" : "❌ Keys are invalid\n";
             }
             catch
             {
-                MessageBox.Show("❌ Signature test failed.");
+                richTextBox1.Text = "❌ Signature test failed.\n";
             }
         }
 
@@ -58,7 +61,7 @@ namespace BlockchainAssignment
                 if (transaction.IsValid())
                 {
                     blockchain.AddTransaction(transaction);
-                    richTextBox1.AppendText("✅ Transaction Added: " + transaction.ReadTransaction() + "\n");
+                    richTextBox1.AppendText($"{DateTime.Now:T} ✅ Transaction Added:\n" + transaction.ReadTransaction() + "\n");
                 }
                 else
                 {
@@ -81,18 +84,26 @@ namespace BlockchainAssignment
             }
 
             string strategy = comboBoxStrategy.SelectedItem?.ToString() ?? "Greedy";
+            bool usePoS = checkBoxPoS.Checked;
 
-            Block newBlock = blockchain.GenerateNewBlock(minerAddress, strategy);
+            Block newBlock = blockchain.GenerateNewBlock(minerAddress, strategy, usePoS);
 
-            richTextBox1.Text = "🧱 Block Mined:\n" + DisplayBlock(newBlock);
-            richTextBox1.AppendText($"\n⛏️ Mined in {blockchain.MiningDurationSeconds:F2}s using {blockchain.ThreadCountUsed} threads.");
+            richTextBox1.Text = "🧱 New Block Mined:\n\n";
+            richTextBox1.AppendText(DisplayBlock(newBlock));
+            richTextBox1.AppendText("\n" + newBlock.BenchmarkSummary); // Display benchmarking info
         }
 
         private void ButtonReadAll_Click(object sender, EventArgs e)
         {
-            richTextBox1.Text = "📚 Full Blockchain:\n";
+            richTextBox1.Text = "📚 Full Blockchain:\n\n";
+
             foreach (Block block in blockchain.Blocks)
-                richTextBox1.AppendText(DisplayBlock(block) + "\n\n");
+            {
+                richTextBox1.AppendText(DisplayBlock(block));
+                richTextBox1.AppendText("\n");
+            }
+
+            richTextBox1.AppendText($"\nTotal Blocks: {blockchain.Blocks.Count}\n");
         }
 
         private void ButtonReadPending_Click(object sender, EventArgs e)
@@ -107,33 +118,7 @@ namespace BlockchainAssignment
             }
 
             foreach (var tx in pending)
-                richTextBox1.AppendText("→ " + tx.ReadTransaction() + "\n");
-        }
-
-        private void ButtonValidateBlockchain_Click(object sender, EventArgs e)
-        {
-            string result = blockchain.ValidateBlockchain();
-            richTextBox1.Text = "✅ Blockchain Validation Result:\n" + result;
-        }
-
-        private void ButtonFullValidation_Click(object sender, EventArgs e)
-        {
-            string result = blockchain.ValidateBlockchain();
-            MessageBox.Show(result.StartsWith("✅") ? "✅ Full blockchain is valid." : "❌ Blockchain error: " + result);
-            richTextBox1.Text = result;
-        }
-
-        private void ButtonCheckBalance_Click(object sender, EventArgs e)
-        {
-            string address = textBoxAddress.Text.Trim();
-            if (string.IsNullOrWhiteSpace(address))
-            {
-                MessageBox.Show("Enter a wallet address.");
-                return;
-            }
-
-            float balance = blockchain.GetWalletBalance(address);
-            richTextBox1.Text = $"💰 Balance for {Truncate(address)}: {balance} coins";
+                richTextBox1.AppendText(tx.ReadTransaction() + "\n");
         }
 
         private void ButtonPrintBlock_Click(object sender, EventArgs e)
@@ -147,44 +132,79 @@ namespace BlockchainAssignment
             }
 
             Block block = blockchain.Blocks[index];
-            string output = $"Block Index: {block.Index}\n" +
-                            $"Timestamp: {block.Timestamp}\n" +
-                            $"Previous Hash: {block.PreviousHash}\n" +
-                            $"Current Hash: {block.Hash}\n" +
-                            $"Nonce: {block.Nonce}\n" +
-                            $"Difficulty: {block.Difficulty}\n" +
-                            $"Merkle Root: {block.MerkleRoot}\n" +
-                            $"Transactions: {block.Transactions.Count}\n\n";
+            richTextBox1.Text = DisplayBlock(block);
+        }
 
-            foreach (Transaction tx in block.Transactions)
-                output += $"→ {tx.ReadTransaction()}\n";
+        private void ButtonCheckBalance_Click(object sender, EventArgs e)
+        {
+            string address = textBoxAddress.Text.Trim();
 
-            richTextBox1.Text = output;
+            if (string.IsNullOrEmpty(address))
+            {
+                MessageBox.Show("Please enter an address.");
+                return;
+            }
+
+            float balance = blockchain.GetWalletBalance(address);
+
+            richTextBox1.Text = $"Address: {Truncate(address)}\nBalance: {balance} AssignmentCoin\n\n";
+
+            var transactions = blockchain.Blocks
+                .SelectMany(b => b.Transactions)
+                .Where(tx => tx.SenderAddress == address || tx.RecipientAddress == address)
+                .ToList();
+
+            if (transactions.Count == 0)
+            {
+                richTextBox1.AppendText("No transactions found. This address has no funds.");
+            }
+            else
+            {
+                foreach (var tx in transactions)
+                    richTextBox1.AppendText(tx.ReadTransaction() + "\n");
+            }
+        }
+
+        private void ButtonValidateBlockchain_Click(object sender, EventArgs e)
+        {
+            string result = blockchain.ValidateBlockchain();
+            richTextBox1.Text = "✅ Blockchain Validation Result:\n" + result;
+        }
+
+        private void ButtonFullValidation_Click(object sender, EventArgs e)
+        {
+            string result = blockchain.ValidateBlockchain();
+            MessageBox.Show(result.StartsWith("✅") ? "✅ Blockchain is valid." : "❌ Blockchain error:\n" + result);
+            richTextBox1.Text = result;
         }
 
         private string DisplayBlock(Block block)
         {
-            float totalFees = block.Transactions
-                .Where(tx => tx.SenderAddress != "System")
-                .Sum(tx => tx.Fee);
-
             float reward = block.Transactions
                 .Where(tx => tx.SenderAddress == "System")
                 .Sum(tx => tx.Amount);
 
-            return $"🧱 Block {block.Index} | {block.Timestamp}\n" +
-                   $"Hash: {Truncate(block.Hash)}\n" +
-                   $"Prev: {Truncate(block.PreviousHash)}\n" +
-                   $"Merkle Root: {Truncate(block.MerkleRoot)}\n" +
-                   $"Txns: {block.Transactions.Count}, Difficulty: {block.Difficulty}, Nonce: {block.Nonce}\n" +
-                   $"Fee: {totalFees}, Reward: {reward}";
+            float fees = block.Transactions
+                .Where(tx => tx.SenderAddress != "System")
+                .Sum(tx => tx.Fee);
+
+            return $"Block Index: {block.Index}       Timestamp: {block.Timestamp}\n" +
+                   $"Previous Hash: {block.PreviousHash}\n" +
+                   $"Current Hash: {block.Hash}\n" +
+                   $"Nonce: {block.Nonce}\n" +
+                   $"Difficulty: {block.Difficulty}\n" +
+                   $"Merkle Root: {block.MerkleRoot}\n" +
+                   $"Reward: {reward - fees}        Fees: {fees}\n" +
+                   $"Total Reward: {reward}\n" +
+                   $"Transactions: {block.Transactions.Count}\n\n" +
+                   string.Join("\n", block.Transactions.Select(tx => tx.ReadTransaction())) + "\n";
         }
 
         private string Truncate(string input)
         {
             return string.IsNullOrEmpty(input)
                 ? "N/A"
-                : input.Length > 10 ? input.Substring(0, 10) + "..." : input;
+                : input.Length > 60 ? input.Substring(0, 60) + "..." : input;
         }
     }
 }
